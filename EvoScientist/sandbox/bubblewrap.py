@@ -88,7 +88,7 @@ class Bubblewrap:
     def wrap(self, argv: list[str], scope: WriteScope, cwd: Path) -> Wrapped:
         mounts = _mounts(scope)
         _refuse_replaceable_links(scope.protected, mounts)
-        _create_missing(scope)
+        make_missing_folders((*scope.writable, *scope.reopened))
         read, write = os.pipe()
         # The shell runs only once bubblewrap's setup succeeded: it reports
         # its pid, then becomes the command. dash rejects a two-digit fd in a
@@ -257,15 +257,16 @@ def _refuse_replaceable_links(protected: Sequence[Entry], mounts: list[Path]) ->
                 )
 
 
-def _create_missing(scope: WriteScope) -> None:
-    """Create the missing writable folders a mount needs before the launch,
-    or leave one out when it cannot be; nothing is removed after.
+def make_missing_folders(entries: Iterable[Entry]) -> None:
+    """Create the missing folders among ``entries`` before the launch, or
+    leave one out when it cannot be (logged at debug level); nothing is
+    removed after.
 
     A missing ``sandbox_writable_paths`` entry cannot be told from a file, so
     it is created as a folder too. A missing writable file (``known_hosts``)
     is not created.
     """
-    for entry in (*scope.writable, *scope.reopened):
+    for entry in entries:
         if entry.kind is Kind.DIR and not os.path.lexists(entry.path):
             try:
                 os.makedirs(entry.path, exist_ok=True)
